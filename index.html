@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fishing Pro ERP - Gestiune Inteligentă</title>
+    <!-- Font & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #0f172a; --accent: #3b82f6; --success: #10b981;
+            --bg: #f1f5f9; --card: #ffffff; --text-main: #1e293b;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); 
+            color: var(--text-main); margin: 0; padding-bottom: 80px; 
+        }
+
+        /* Navigation Bar */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0; height: 70px;
+            background: var(--card); display: flex; justify-content: space-around;
+            align-items: center; border-top: 1px solid #e2e8f0; z-index: 1000;
+            box-shadow: 0 -4px 12px rgba(0,0,0,0.05);
+        }
+        .nav-item { 
+            text-align: center; color: #94a3b8; font-size: 11px; font-weight: 600;
+            text-decoration: none; flex: 1; padding: 10px;
+        }
+        .nav-item.active { color: var(--accent); }
+        .nav-item i { font-size: 20px; display: block; margin-bottom: 4px; }
+
+        /* Header */
+        header { 
+            background: var(--primary); color: white; padding: 30px 20px;
+            border-bottom-left-radius: 24px; border-bottom-right-radius: 24px;
+        }
+        .user-welcome { font-size: 14px; opacity: 0.8; }
+        .app-title { font-size: 24px; font-weight: 800; margin-top: 5px; }
+
+        /* Content Sections */
+        .page { display: none; padding: 20px; animation: fadeIn 0.3s ease; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Cards & Stats */
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: -30px; margin-bottom: 25px; }
+        .mini-card { 
+            background: var(--card); padding: 20px; border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        .label { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+        .value { font-size: 18px; font-weight: 800; margin-top: 4px; color: var(--primary); }
+
+        /* Inventory List */
+        .inventory-item {
+            background: var(--card); margin-bottom: 12px; padding: 16px;
+            border-radius: 16px; display: flex; align-items: center;
+            justify-content: space-between; border: 1px solid #e2e8f0;
+        }
+        .weight-tag { 
+            background: #eff6ff; color: var(--accent); width: 50px; height: 50px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 12px; font-weight: 800; font-size: 14px;
+        }
+        .item-inputs { display: flex; gap: 10px; }
+        .input-group { display: flex; flex-direction: column; gap: 4px; }
+        input {
+            background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px;
+            border-radius: 8px; width: 75px; text-align: center; font-weight: 600;
+        }
+
+        /* Charts */
+        .chart-container { 
+            background: var(--card); padding: 20px; border-radius: 16px;
+            margin-top: 20px; border: 1px solid #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="user-welcome">Sistem Gestiune Pro</div>
+    <div class="app-title">Fishing ERP 🎣</div>
+</header>
+
+<!-- PAGINA INVENTAR -->
+<div id="inventory-page" class="page active">
+    <div class="stat-grid">
+        <div class="mini-card">
+            <div class="label">Total Produse</div>
+            <div id="stat-total-qty" class="value">0</div>
+        </div>
+        <div class="mini-card">
+            <div class="label">Valoare Stoc</div>
+            <div id="stat-total-val" class="value" style="color:var(--success)">0.00</div>
+        </div>
+    </div>
+
+    <div id="inventory-list">
+        <!-- Generat prin JS -->
+    </div>
+</div>
+
+<!-- PAGINA STATISTICI -->
+<div id="stats-page" class="page">
+    <h3 style="margin-top:0">Analiză Evoluție</h3>
+    
+    <div class="chart-container">
+        <div class="label">Valoare Stoc (Ultima lună)</div>
+        <canvas id="stockChart" style="width:100%; height:200px;"></canvas>
+    </div>
+
+    <div class="mini-card" style="margin-top:20px">
+        <div class="label">Performanță Inventar</div>
+        <p id="trend-desc" style="font-size:13px; color:#475569; line-height:1.5">
+            Datele de evoluție vor apărea aici pe măsură ce actualizezi stocul zilnic.
+        </p>
+    </div>
+</div>
+
+<nav class="bottom-nav">
+    <div class="nav-item active" onclick="showPage('inventory')">📦<span>Inventar</span></div>
+    <div class="nav-item" onclick="showPage('stats')">📊<span>Statistici</span></div>
+</nav>
+
+<script>
+    const gramaje = [20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 150];
+    let inventory = JSON.parse(localStorage.getItem('fishing_erp_data')) || {};
+    let history = JSON.parse(localStorage.getItem('fishing_erp_history')) || [];
+
+    function showPage(pageId) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.getElementById(pageId + '-page').classList.add('active');
+        event.currentTarget.classList.add('active');
+        if(pageId === 'stats') renderCharts();
+    }
+
+    function initInventory() {
+        const list = document.getElementById('inventory-list');
+        list.innerHTML = '';
+        gramaje.forEach(g => {
+            const item = inventory[g] || { qty: 0, price: 0 };
+            const div = document.createElement('div');
+            div.className = 'inventory-item';
+            div.innerHTML = `
+                <div class="weight-tag">${g}g</div>
+                <div class="item-inputs">
+                    <div class="input-group">
+                        <span class="label">Stoc</span>
+                        <input type="number" value="${item.qty}" oninput="updateItem(${g}, 'qty', this.value)">
+                    </div>
+                    <div class="input-group">
+                        <span class="label">Preț</span>
+                        <input type="number" value="${item.price}" step="0.5" oninput="updateItem(${g}, 'price', this.value)">
+                    </div>
+                </div>
+            `;
+            list.appendChild(div);
+        });
+        updateTotals();
+    }
+
+    function updateItem(g, field, val) {
+        if(!inventory[g]) inventory[g] = { qty: 0, price: 0 };
+        inventory[g][field] = parseFloat(val) || 0;
+        localStorage.setItem('fishing_erp_data', JSON.stringify(inventory));
+        saveHistoryPoint();
+        updateTotals();
+    }
+
+    function updateTotals() {
+        let tQty = 0, tVal = 0;
+        Object.values(inventory).forEach(i => {
+            tQty += i.qty;
+            tVal += (i.qty * i.price);
+        });
+        document.getElementById('stat-total-qty').innerText = tQty;
+        document.getElementById('stat-total-val').innerText = tVal.toFixed(2) + ' RON';
+    }
+
+    function saveHistoryPoint() {
+        const today = new Date().toISOString().split('T')[0];
+        let tVal = 0;
+        Object.values(inventory).forEach(i => tVal += (i.qty * i.price));
+        
+        // Salvăm doar un punct pe zi pentru grafic
+        const lastEntry = history[history.length - 1];
+        if(!lastEntry || lastEntry.date !== today) {
+            history.push({ date: today, value: tVal });
+        } else {
+            lastEntry.value = tVal;
+        }
+        if(history.length > 30) history.shift(); // Reținem ultimele 30 de zile
+        localStorage.setItem('fishing_erp_history', JSON.stringify(history));
+    }
+
+    function renderCharts() {
+        const ctx = document.getElementById('stockChart').getContext('2d');
+        if(window.myChart) window.myChart.destroy();
+        
+        const labels = history.map(h => h.date);
+        const values = history.map(h => h.value);
+
+        window.myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Valoare Stoc (RON)',
+                    data: values,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    borderWidth: 3,
+                    pointRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }
+            }
+        });
+    }
+
+    initInventory();
+</script>
+
+</body>
+</html>
